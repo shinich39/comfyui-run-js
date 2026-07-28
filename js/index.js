@@ -109,6 +109,8 @@ async function execNode(node, args = []) {
 
     const create = (className, values, options) => createComfyNode.apply(node, [className, values, options]);
 
+    _onStart(node);
+
     try {
       await eval(`(async () => {\n${COMMAND}\n})()`);
     } catch(err) {
@@ -116,32 +118,35 @@ async function execNode(node, args = []) {
       showError(`#${node.id}: ${err.message}`);
     }
 
-    _hightlight(node);
+    _onEnd(node);
   } catch(err) {
     console.error(err);
   }
 }
 
-function _hightlight(node) {
-  node._btn.name = "Running...";
+function _onStart(node) {
+  if (node._btn?._state?.name) {
+    node._btn._state.name = "Running...";
+  } else if (node._btn?.name) {
+    node._btn.name = "Running...";
+  }
   node.setDirtyCanvas(true, true);
+}
 
+function _onEnd(node) {
   if (node._highlightTimer) {
     clearTimeout(node._highlightTimer);
   }
 
   node._highlightTimer = setTimeout(() => {
-    node._btn.name = "Run";
+    if (node._btn?._state?.name) {
+      node._btn._state.name = "Run";
+    } else if (node._btn?.name) {
+      node._btn.name = "Run";
+    }
     node.setDirtyCanvas(true, true);
   }, 256);
 }
-
-// function run(...nodes) {
-//   nodes = nodes.map(Node);
-//   for (const node of nodes) {
-//     node.run();
-//   }
-// }
 
 function getQueueMode() {
   return app.extensionManager.queueSettings.mode;
