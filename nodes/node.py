@@ -76,6 +76,8 @@ placeholder += "\n"
 # ----- Misc -----
 placeholder += "// Misc\n"
 placeholder += "sleep(ms) => Promise<void>\n"
+placeholder += "ollama.models() => Promise<string[]>\n"
+placeholder += "ollama.chat(modelName, prompt) => Promise<string>\n"
 
 class RunJS():
   def __init__(self):

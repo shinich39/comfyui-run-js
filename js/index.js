@@ -6,22 +6,70 @@ import { api } from "../../scripts/api.js";
 const CLASS_NAME = "RunJS";
 const DEFAULT_MARGIN_X = 32;
 const DEFAULT_MARGIN_Y = 64;
+const OLLAMA_BASE_URL = "http://127.0.0.1:11434/api";
 let SESSION = {};
+
+const ollama = {
+  async models() {
+    const res = await fetch(`${OLLAMA_BASE_URL}/tags`, {
+      method: "GET",
+      headers: {
+        "Content-Type": "application/json",
+      },
+    });
+
+    if (!res.ok) {
+      throw new Error(`Ollama request failed: ${res.status} ${res.statusText}`);
+    }
+
+    const data = await res.json();
+    const models = (data.models ?? []).map(model => model.name);
+    console.log("ollama.models()", models);
+    return models;
+  },
+  async chat(modelName, prompt) {
+    const res = await fetch(`${OLLAMA_BASE_URL}/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: modelName,
+        messages: [
+          {
+            role: "user",
+            content: prompt,
+          },
+        ],
+        stream: false,
+      }),
+    });
+
+    if (!res.ok) {
+      throw new Error(`Ollama request failed: ${res.status} ${res.statusText}`);
+    }
+
+    const data = await res.json();
+    const content = data.message?.content ?? "";
+    console.log("ollama.chat()", data);
+    return content;
+  },
+};
 
 // workflow_changed
 ;(() => {
   let prevId = app.graph?.id; // app.rootGraph?.id
-  setInterval(() => {
+  setInterval(async () => {
     const currId = app.graph?.id;
     if (prevId === currId) {
       return;
     }
     prevId = currId;
-    execNodes("workflow_changed", []);
+    await execNodes("workflow_changed", []);
   }, 100);
 })();
 
-function execNodes(type, args) {
+async function execNodes(type, args) {
   for (const node of app.graph._nodes) {
     // Node type
     if (node.comfyClass !== CLASS_NAME) continue;
@@ -32,11 +80,11 @@ function execNodes(type, args) {
     // Event
     if (node.widgets?.find(e => e.name === "event")?.value !== type) continue;
 
-    execNode(node, args);    
+    await execNode(node, args);
   }
 }
 
-function execNode(node, args = []) {
+async function execNode(node, args = []) {
   try {
     if (!node.properties) {
       node.properties = {};
@@ -62,7 +110,7 @@ function execNode(node, args = []) {
     const create = (className, values, options) => createComfyNode.apply(node, [className, values, options]);
 
     try {
-      eval(COMMAND);
+      await eval(`(async () => {\n${COMMAND}\n})()`);
     } catch(err) {
       console.error(err);
       showError(`#${node.id}: ${err.message}`);
@@ -811,62 +859,62 @@ app.registerExtension({
     setTimeout(async () => {
       const origQueuePrompt = api.queuePrompt;
       api.queuePrompt = async function(...args) {
-        execNodes("before_queued", args);
+        await execNodes("before_queued", args);
         const r = await origQueuePrompt.apply(this, arguments);
         return r;
       }
   
-      api.addEventListener("promptQueued", function(...args) {
-        execNodes("after_queued", args);
+      api.addEventListener("promptQueued", async function(...args) {
+        await execNodes("after_queued", args);
       });
   
-      api.addEventListener("status", function(...args) {
-        execNodes("status", args);
+      api.addEventListener("status", async function(...args) {
+        await execNodes("status", args);
       });
   
-      api.addEventListener("progress", function(...args) {
-        execNodes("progress", args);
+      api.addEventListener("progress", async function(...args) {
+        await execNodes("progress", args);
       });
   
-      api.addEventListener("executing", function(...args) {
-        execNodes("executing", args);
+      api.addEventListener("executing", async function(...args) {
+        await execNodes("executing", args);
       });
   
-      api.addEventListener("executed", function(...args) {
-        execNodes("executed", args);
+      api.addEventListener("executed", async function(...args) {
+        await execNodes("executed", args);
       });
   
-      api.addEventListener("execution_start", function(...args) {
-        execNodes("execution_start", args);
+      api.addEventListener("execution_start", async function(...args) {
+        await execNodes("execution_start", args);
       });
   
-      api.addEventListener("execution_success", function(...args) {
-        execNodes("execution_success", args);
+      api.addEventListener("execution_success", async function(...args) {
+        await execNodes("execution_success", args);
       });
   
-      api.addEventListener("execution_error", function(...args) {
-        execNodes("execution_error", args);
+      api.addEventListener("execution_error", async function(...args) {
+        await execNodes("execution_error", args);
       });
   
-      api.addEventListener("execution_cached", function(...args) {
-        execNodes("execution_cached", args);
+      api.addEventListener("execution_cached", async function(...args) {
+        await execNodes("execution_cached", args);
       });
 
-      api.addEventListener('graphChanged', function(...args) {
-        execNodes("graph_changed", args);
+      api.addEventListener('graphChanged', async function(...args) {
+        await execNodes("graph_changed", args);
       });
 
       console.log("[comfyui-run-js] initialized");
 
-      execNodes("comfyui_setup", []);
+      await execNodes("comfyui_setup", []);
     }, 1024 * 3);
   },
   nodeCreated(node) {
     if (node.comfyClass === CLASS_NAME) {
       const b = node.addWidget("button", "Run", null, () => {}, { serialize: false, });
       b.computeSize = () => [0, 26];
-      b.callback = () => execNode(node, []);
-      node.run = () => execNode(node, []);
+      b.callback = async () => await execNode(node, []);
+      node.run = async () => await execNode(node, []);
       node._btn = b;
     }
 	},
