@@ -237,26 +237,26 @@ function showError(message = "", life = 5000) {
 
 const queryNode = function(node, query) {
   if (typeof query === "number") {
-    return node.id === query;
+    return node.id == query;
   }
   if (typeof query === "string") {
-    return node.title === query || node.comfyClass === query || node.type === query;
+    return node.title == query || node.comfyClass == query || node.type == query;
   }
   if (typeof query === "object") {
-    return node.id === query.id;
+    return node.id == query.id;
   }
   return false;
 }
 
 const queryGroup = function(group, query) {
   // if (typeof query === "number") {
-  //   return group.id === query;
+  //   return group.id == query;
   // }
   if (typeof query === "string") {
     return group.title === query;
   }
   if (typeof query === "object") {
-    return group.id === query.id;
+    return group.id == query.id;
   }
   return false;
 }

@@ -2,7 +2,7 @@
 @author: shinich39
 @title: comfyui-run-js
 @nickname: comfyui-run-js
-@version: 1.0.11
+@version: 1.0.12
 @description: Manipulate workflow via javascript on node.
 """
 
