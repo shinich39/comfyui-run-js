@@ -1,6 +1,6 @@
 {
   "name": "comfyui-run-js",
-  "version": "1.0.13",
+  "version": "1.0.14",
   "description": "Manipulate workflow via javascript on node.",
   "type": "module",
   "scripts": {

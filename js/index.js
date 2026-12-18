@@ -9,6 +9,42 @@ const DEFAULT_MARGIN_Y = 64;
 const OLLAMA_BASE_URL = "http://127.0.0.1:11434/api";
 let SESSION = {};
 
+const Settings = { Debug: false };
+
+function formatLogArg(value) {
+  if (value instanceof Error) return value.stack || `${value.name}: ${value.message}`;
+  if (typeof value === "string") return value;
+
+  try {
+    const seen = new WeakSet();
+    return JSON.stringify(value, (_key, item) => {
+      if (typeof item === "bigint") return `${item}n`;
+      if (item instanceof Error) {
+        return { name: item.name, message: item.message, stack: item.stack };
+      }
+      if (item && typeof item === "object") {
+        if (seen.has(item)) return "[Circular]";
+        seen.add(item);
+      }
+      return item;
+    }, 2) ?? String(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function log(level, ...args) {
+  console[level](...args);
+  if (!Settings.Debug) return;
+
+  const message = args.map(formatLogArg).join(" ").slice(0, 131072);
+  api.fetchApi("/shinich39/comfyui-run-js/log", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ level, message }),
+  }).catch(() => {});
+}
+
 const ollama = {
   async models() {
     const res = await fetch(`${OLLAMA_BASE_URL}/tags`, {
@@ -24,7 +60,7 @@ const ollama = {
 
     const data = await res.json();
     const models = (data.models ?? []).map(model => model.name);
-    console.log("ollama.models()", models);
+    log("log", "ollama.models()", models);
     return models;
   },
   async chat(modelName, prompt) {
@@ -51,7 +87,7 @@ const ollama = {
 
     const data = await res.json();
     const content = data.message?.content ?? "";
-    console.log("ollama.chat()", data);
+    log("log", "ollama.chat()", data);
     return content;
   },
 };
@@ -112,15 +148,26 @@ async function execNode(node, args = []) {
     _onStart(node);
 
     try {
-      await eval(`(async () => {\n${COMMAND}\n})()`);
+      const scriptConsole = Settings.Debug
+        ? new Proxy(console, {
+            get(target, property) {
+              if (["log", "info", "debug", "warn", "error", "trace"].includes(property)) {
+                return (...values) => log(property === "log" ? "log" : property, ...values);
+              }
+              const value = Reflect.get(target, property, target);
+              return typeof value === "function" ? value.bind(target) : value;
+            },
+          })
+        : console;
+      await eval(`(async (console) => {\n${COMMAND}\n})(scriptConsole)`);
     } catch(err) {
-      console.error(err);
+      log("error", err);
       showError(`#${node.id}: ${err.message}`);
     }
 
     _onEnd(node);
   } catch(err) {
-    console.error(err);
+    log("error", err);
   }
 }
 
@@ -858,6 +905,19 @@ const setRect = function(node, [x, y, width, height]) {
 
 app.registerExtension({
 	name: "shinich39.RunJS",
+  settings: [
+    {
+      id: 'shinich39.RunJS.Debug',
+      category: ['RunJS', 'Debug'],
+      name: 'Debug',
+      tooltip: 'Write debug logs to the Python terminal and browser console.',
+      type: 'boolean',
+      defaultValue: Settings.Debug,
+      onChange: (value) => {
+        Settings.Debug = value;
+      }
+    },
+  ],
   setup() {
 
     // append event last of loading extensions
@@ -909,7 +969,7 @@ app.registerExtension({
         await execNodes("graph_changed", args);
       });
 
-      console.log("[comfyui-run-js] initialized");
+      log("log", "[comfyui-run-js] initialized");
 
       await execNodes("comfyui_setup", []);
     }, 1024 * 3);
